@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TICKER / Stock Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;700&family=IBM+Plex+Sans:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --surface2: #181818;
+    --border: #222222;
+    --text: #e8e8e8;
+    --muted: #555555;
+    --accent: #f0f0f0;
+    --green: #00d084;
+    --red: #ff3b55;
+    --yellow: #f5c842;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* TICKER TAPE */
+  .ticker-wrap {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+    padding: 10px 0;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .ticker-track {
+    display: flex;
+    gap: 48px;
+    width: max-content;
+    animation: scroll 40s linear infinite;
+  }
+  .ticker-track:hover { animation-play-state: paused; }
+  .ticker-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .ticker-sym { color: var(--accent); font-weight: 700; letter-spacing: 0.05em; }
+  .ticker-price { color: var(--muted); }
+  .ticker-chg.up { color: var(--green); }
+  .ticker-chg.dn { color: var(--red); }
+  @keyframes scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+  /* HEADER */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 24px 32px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    color: var(--accent);
+  }
+  .logo span { color: var(--muted); font-weight: 300; }
+  .time-display {
+    font-size: 12px;
+    color: var(--muted);
+    text-align: right;
+    line-height: 1.6;
+  }
+  #live-time { color: var(--accent); font-size: 14px; }
+
+  /* LAYOUT */
+  main { padding: 32px; display: grid; gap: 24px; }
+
+  /* ADD STOCK BAR */
+  .add-bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .add-bar input {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 10px 16px;
+    outline: none;
+    width: 180px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    transition: border-color 0.2s;
+  }
+  .add-bar input::placeholder { color: var(--muted); text-transform: uppercase; }
+  .add-bar input:focus { border-color: var(--accent); }
+  .add-bar button {
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 10px 20px;
+    cursor: pointer;
+    letter-spacing: 0.1em;
+    transition: opacity 0.15s;
+  }
+  .add-bar button:hover { opacity: 0.8; }
+  .add-bar select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 10px 14px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  /* CARDS GRID */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.15s;
+    animation: cardIn 0.3s ease forwards;
+  }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .card:hover { border-color: #333; transform: translateY(-2px); }
+  .card.selected { border-color: var(--accent); }
+
+  .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; }
+  .card-sym { font-size: 20px; font-weight: 700; letter-spacing: 0.08em; color: var(--accent); }
+  .card-name { font-size: 11px; color: var(--muted); margin-top: 3px; font-family: var(--sans); }
+  .card-remove {
+    background: none; border: none; color: var(--muted);
+    font-size: 18px; cursor: pointer; line-height: 1;
+    transition: color 0.15s;
+  }
+  .card-remove:hover { color: var(--red); }
+
+  .card-price {
+    font-size: 32px;
+    font-weight: 300;
+    letter-spacing: -0.01em;
+    margin-bottom: 8px;
+  }
+  .card-change {
+    font-size: 13px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    letter-spacing: 0.05em;
+  }
+  .badge.up { background: rgba(0,208,132,0.12); color: var(--green); }
+  .badge.dn { background: rgba(255,59,85,0.12); color: var(--red); }
+  .pct.up { color: var(--green); }
+  .pct.dn { color: var(--red); }
+
+  /* SPARKLINE */
+  .sparkline-wrap { margin-bottom: 16px; position: relative; }
+  canvas.sparkline { width: 100%; height: 60px; display: block; }
+
+  /* STATS ROW */
+  .card-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+  }
+  .stat-label { font-size: 10px; color: var(--muted); letter-spacing: 0.08em; margin-bottom: 2px; }
+  .stat-val { font-size: 12px; color: var(--text); }
+
+  /* PULSE INDICATOR */
+  .pulse {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--green);
+    display: inline-block;
+    animation: pulse 2s ease infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  /* DETAIL PANEL */
+  .detail-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 32px;
+    display: none;
+  }
+  .detail-panel.open { display: block; animation: cardIn 0.25s ease; }
+  .detail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+  .detail-sym { font-size: 28px; font-weight: 700; letter-spacing: 0.1em; }
+  .detail-name { font-size: 13px; color: var(--muted); font-family: var(--sans); margin-top: 4px; }
+  .detail-close { background: none; border: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 11px; padding: 6px 14px; cursor: pointer; letter-spacing: 0.08em; }
+  .detail-close:hover { color: var(--text); border-color: var(--accent); }
+
+  .detail-price { font-size: 48px; font-weight: 300; margin-bottom: 8px; }
+  .detail-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1px;
+    background: var(--border);
+    margin-top: 24px;
+  }
+  .detail-stat {
+    background: var(--surface2);
+    padding: 16px;
+  }
+  .detail-stat .label { font-size: 10px; color: var(--muted); letter-spacing: 0.1em; margin-bottom: 6px; }
+  .detail-stat .val { font-size: 16px; color: var(--accent); }
+
+  /* CHART AREA */
+  .chart-area { margin-top: 24px; }
+  .chart-label { font-size: 10px; color: var(--muted); letter-spacing: 0.08em; margin-bottom: 12px; }
+  canvas#big-chart { width: 100%; height: 180px; display: block; }
+
+  /* RANGE BUTTONS */
+  .range-btns { display: flex; gap: 8px; margin-bottom: 12px; }
+  .range-btn {
+    background: none; border: 1px solid var(--border);
+    color: var(--muted); font-family: var(--mono); font-size: 11px;
+    padding: 5px 12px; cursor: pointer; letter-spacing: 0.05em;
+    transition: all 0.15s;
+  }
+  .range-btn:hover, .range-btn.active { border-color: var(--accent); color: var(--accent); }
+
+  /* FOOTER */
+  footer {
+    padding: 24px 32px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+  }
+
+  /* EMPTY STATE */
+  .empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 64px;
+    color: var(--muted);
+    border: 1px dashed var(--border);
+  }
+  .empty-title { font-size: 14px; margin-bottom: 8px; letter-spacing: 0.1em; }
+  .empty-sub { font-size: 11px; }
+
+  /* ALERT BADGE */
+  .alert-dot {
+    position: absolute; top: 16px; right: 40px;
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--yellow);
+    display: none;
+    animation: pulse 1.5s infinite;
+  }
+
+  /* UPDATE FLASH */
+  @keyframes flash-green { 0%,100% { background: var(--surface); } 30% { background: rgba(0,208,132,0.07); } }
+  @keyframes flash-red   { 0%,100% { background: var(--surface); } 30% { background: rgba(255,59,85,0.07); } }
+  .flash-up { animation: flash-green 0.8s ease; }
+  .flash-dn { animation: flash-red 0.8s ease; }
+
+  @media (max-width: 600px) {
+    main { padding: 16px; }
+    header { padding: 16px; }
+    .detail-stats { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- TICKER TAPE -->
+<div class="ticker-wrap">
+  <div class="ticker-track" id="ticker-track"></div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div>
+    <div class="logo">TICKER <span>/ MONITOR</span></div>
+  </div>
+  <div class="time-display">
+    <div id="live-time"></div>
+    <div><span class="pulse"></span> LIVE SIMULATION</div>
+  </div>
+</header>
+
+<main>
+  <!-- ADD BAR -->
+  <div class="add-bar">
+    <input type="text" id="sym-input" placeholder="Symbol (e.g. NVDA)" maxlength="6">
+    <select id="category-select">
+      <option value="tech">Tech</option>
+      <option value="finance">Finance</option>
+      <option value="energy">Energy</option>
+      <option value="health">Health</option>
+      <option value="crypto">Crypto</option>
+    </select>
+    <button onclick="addStock()">ADD</button>
+  </div>
+
+  <!-- CARDS -->
+  <div class="cards-grid" id="cards-grid"></div>
+
+  <!-- DETAIL PANEL -->
+  <div class="detail-panel" id="detail-panel">
+    <div class="detail-header">
+      <div>
+        <div class="detail-sym" id="d-sym"></div>
+        <div class="detail-name" id="d-name"></div>
+      </div>
+      <button class="detail-close" onclick="closeDetail()">CLOSE</button>
+    </div>
+    <div id="d-price" class="detail-price"></div>
+    <div id="d-change-row" class="card-change"></div>
+    <div class="range-btns">
+      <button class="range-btn active" onclick="setRange(this,'1D')">1D</button>
+      <button class="range-btn" onclick="setRange(this,'1W')">1W</button>
+      <button class="range-btn" onclick="setRange(this,'1M')">1M</button>
+    </div>
+    <div class="chart-area">
+      <div class="chart-label">PRICE HISTORY</div>
+      <canvas id="big-chart"></canvas>
+    </div>
+    <div class="detail-stats" id="d-stats"></div>
+  </div>
+</main>
+
+<footer>
+  <span>TICKER MONITOR v1.0 / SIMULATED DATA ONLY</span>
+  <span>PRICES UPDATE EVERY 2s</span>
+</footer>
+
+<script>
+// ---- STOCK DATA ----
+const STOCK_DB = {
+  AAPL:  { name:'Apple Inc.',           base:185,   vol:1.2 },
+  MSFT:  { name:'Microsoft Corp.',      base:415,   vol:1.5 },
+  GOOGL: { name:'Alphabet Inc.',        base:175,   vol:1.3 },
+  AMZN:  { name:'Amazon.com Inc.',      base:195,   vol:1.8 },
+  NVDA:  { name:'NVIDIA Corp.',         base:875,   vol:3.2 },
+  TSLA:  { name:'Tesla Inc.',           base:175,   vol:4.1 },
+  META:  { name:'Meta Platforms Inc.',  base:530,   vol:2.1 },
+  NFLX:  { name:'Netflix Inc.',         base:645,   vol:2.4 },
+  JPM:   { name:'JPMorgan Chase',       base:210,   vol:1.0 },
+  GS:    { name:'Goldman Sachs',        base:475,   vol:1.4 },
+  XOM:   { name:'Exxon Mobil',          base:115,   vol:1.1 },
+  JNJ:   { name:'Johnson & Johnson',    base:155,   vol:0.8 },
+  BTC:   { name:'Bitcoin (USD)',         base:68000, vol:5.0 },
+  ETH:   { name:'Ethereum (USD)',        base:3500,  vol:6.0 },
+  SPY:   { name:'S&P 500 ETF',          base:548,   vol:0.9 },
+  AMD:   { name:'Advanced Micro Devices',base:160,  vol:2.8 },
+  DIS:   { name:'Walt Disney Co.',      base:113,   vol:1.6 },
+  BA:    { name:'Boeing Co.',           base:175,   vol:2.3 },
+};
+
+let portfolio = {}; // sym -> { price, open, history, ... }
+let selectedSym = null;
+
+const DEFAULT_SYMS = ['AAPL','MSFT','NVDA','TSLA','SPY'];
+
+function rand(min,max){ return Math.random()*(max-min)+min; }
+function gauss(){ let u=0,v=0; while(!u)u=Math.random(); while(!v)v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+
+function initStock(sym) {
+  const info = STOCK_DB[sym] || { name: sym, base: 100, vol: 2.0 };
+  const base = info.base;
+  const openOffset = gauss() * base * 0.01;
+  const open = +(base + openOffset).toFixed(2);
+  // generate 78 "previous" candles (1D = 6.5hr * 12 per hr)
+  let h = [];
+  let p = open;
+  for(let i=0;i<78;i++){
+    p = +(p * (1 + gauss()*info.vol/100*0.5)).toFixed(2);
+    h.push(p);
+  }
+  const price = h[h.length-1];
+  portfolio[sym] = {
+    sym, name: info.name, base: info.base, vol: info.vol,
+    price, open,
+    prev: +(price * (1 + gauss()*0.005)).toFixed(2),
+    high: Math.max(...h), low: Math.min(...h),
+    volume: Math.floor(rand(1e6, 5e7)),
+    mktcap: (price * rand(1e9,3e12)).toFixed(0),
+    pe: (rand(10,60)).toFixed(1),
+    history1D: h,
+    history1W: genHistory(base,info.vol,5*78),
+    history1M: genHistory(base,info.vol,20*78),
+  };
+}
+
+function genHistory(base,vol,len){
+  let h=[], p=base*(1+gauss()*0.05);
+  for(let i=0;i<len;i++){
+    p=+(p*(1+gauss()*vol/100*0.3)).toFixed(2);
+    h.push(p);
+  }
+  return h;
+}
+
+function updatePrice(sym){
+  const s = portfolio[sym];
+  if(!s) return;
+  const prev = s.price;
+  const move = gauss() * s.vol / 100 * 0.6;
+  s.price = +(s.price * (1 + move)).toFixed(2);
+  s.high = Math.max(s.high, s.price);
+  s.low = Math.min(s.low, s.price);
+  s.history1D.push(s.price);
+  if(s.history1D.length > 200) s.history1D.shift();
+  return prev;
+}
+
+// ---- INIT DEFAULT ----
+DEFAULT_SYMS.forEach(sym => { initStock(sym); renderCard(sym); });
+buildTicker();
+
+// ---- ADD STOCK ----
+function addStock(){
+  const input = document.getElementById('sym-input');
+  const sym = input.value.trim().toUpperCase();
+  if(!sym) return;
+  if(portfolio[sym]){ flash(sym); input.value=''; return; }
+  initStock(sym);
+  renderCard(sym);
+  buildTicker();
+  input.value='';
+}
+document.getElementById('sym-input').addEventListener('keydown', e => { if(e.key==='Enter') addStock(); });
+
+// ---- REMOVE STOCK ----
+function removeStock(sym, e){
+  e.stopPropagation();
+  delete portfolio[sym];
+  const card = document.getElementById('card-'+sym);
+  if(card) card.remove();
+  if(selectedSym===sym) closeDetail();
+  buildTicker();
+  checkEmpty();
+}
+
+function checkEmpty(){
+  const grid = document.getElementById('cards-grid');
+  const cards = grid.querySelectorAll('.card');
+  let empty = grid.querySelector('.empty-state');
+  if(cards.length===0 && !empty){
+    grid.innerHTML = `<div class="empty empty-state"><div class="empty-title">NO STOCKS TRACKED</div><div class="empty-sub">Type a symbol above and press ADD</div></div>`;
+  }
+}
+
+// ---- RENDER CARD ----
+function renderCard(sym){
+  const s = portfolio[sym];
+  if(!s) return;
+  const grid = document.getElementById('cards-grid');
+  const empty = grid.querySelector('.empty-state');
+  if(empty) empty.remove();
+
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.id = 'card-'+sym;
+  card.onclick = () => openDetail(sym);
+  card.innerHTML = cardHTML(sym);
+  grid.appendChild(card);
+  drawSparkline('spark-'+sym, s.history1D);
+}
+
+function cardHTML(sym){
+  const s = portfolio[sym];
+  const chg = s.price - s.open;
+  const pct = ((chg/s.open)*100).toFixed(2);
+  const dir = chg>=0 ? 'up' : 'dn';
+  const arrow = chg>=0 ? '+' : '';
+  const vol = formatVol(s.volume);
+  return `
+    <div class="alert-dot" id="alert-${sym}"></div>
+    <button class="card-remove" onclick="removeStock('${sym}',event)">x</button>
+    <div class="card-header">
+      <div>
+        <div class="card-sym">${sym}</div>
+        <div class="card-name">${s.name}</div>
+      </div>
+    </div>
+    <div class="card-price" id="price-${sym}">${fmtPrice(s.price)}</div>
+    <div class="card-change">
+      <span class="badge ${dir}">${arrow}${fmtPrice(chg)}</span>
+      <span class="pct ${dir}">${arrow}${pct}%</span>
+    </div>
+    <div class="sparkline-wrap"><canvas class="sparkline" id="spark-${sym}"></canvas></div>
+    <div class="card-stats">
+      <div><div class="stat-label">OPEN</div><div class="stat-val" id="open-${sym}">${fmtPrice(s.open)}</div></div>
+      <div><div class="stat-label">VOL</div><div class="stat-val" id="vol-${sym}">${vol}</div></div>
+      <div><div class="stat-label">HIGH</div><div class="stat-val" id="high-${sym}">${fmtPrice(s.high)}</div></div>
+      <div><div class="stat-label">LOW</div><div class="stat-val" id="low-${sym}">${fmtPrice(s.low)}</div></div>
+    </div>
+  `;
+}
+
+function fmtPrice(p){ return p>=1000 ? p.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : (+p).toFixed(2); }
+function formatVol(v){ if(v>=1e9) return (v/1e9).toFixed(1)+'B'; if(v>=1e6) return (v/1e6).toFixed(1)+'M'; return (v/1e3).toFixed(0)+'K'; }
+
+// ---- SPARKLINE ----
+function drawSparkline(id, data, color){
+  const canvas = document.getElementById(id);
+  if(!canvas) return;
+  const dpr = window.devicePixelRatio||1;
+  const W = canvas.offsetWidth||280;
+  const H = 60;
+  canvas.width = W*dpr; canvas.height = H*dpr;
+  canvas.style.width = W+'px'; canvas.style.height = H+'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+  const min = Math.min(...data), max = Math.max(...data);
+  const range = max-min||1;
+  const pts = data.map((v,i)=>({ x:i/(data.length-1)*W, y:H-((v-min)/range)*(H-4)-2 }));
+  const up = data[data.length-1] >= data[0];
+  const lineColor = color || (up ? '#00d084' : '#ff3b55');
+  // fill
+  const grad = ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0, up ? 'rgba(0,208,132,0.18)' : 'rgba(255,59,85,0.18)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.beginPath();
+  pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+  ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath();
+  ctx.fillStyle = grad; ctx.fill();
+  // line
+  ctx.beginPath();
+  pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+  ctx.strokeStyle = lineColor; ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+// ---- BIG CHART ----
+let bigChartRange = '1D';
+function drawBigChart(sym){
+  const s = portfolio[sym];
+  if(!s) return;
+  const data = bigChartRange==='1D'?s.history1D:bigChartRange==='1W'?s.history1W:s.history1M;
+  const canvas = document.getElementById('big-chart');
+  const dpr = window.devicePixelRatio||1;
+  const W = canvas.offsetWidth||600;
+  const H = 180;
+  canvas.width=W*dpr; canvas.height=H*dpr;
+  canvas.style.width=W+'px'; canvas.style.height=H+'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+  const min=Math.min(...data), max=Math.max(...data);
+  const range=max-min||1;
+  const pts=data.map((v,i)=>({x:i/(data.length-1)*W,y:H-((v-min)/range)*(H-8)-4}));
+  const up=data[data.length-1]>=data[0];
+  const lineColor=up?'#00d084':'#ff3b55';
+  // grid lines
+  ctx.strokeStyle='#1a1a1a'; ctx.lineWidth=1;
+  [0.25,0.5,0.75].forEach(f=>{
+    ctx.beginPath(); ctx.moveTo(0,H*f); ctx.lineTo(W,H*f); ctx.stroke();
+  });
+  // fill
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,up?'rgba(0,208,132,0.15)':'rgba(255,59,85,0.15)');
+  grad.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.beginPath();
+  pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+  ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();
+  ctx.fillStyle=grad;ctx.fill();
+  // line
+  ctx.beginPath();
+  pts.forEach((p,i)=>i===0?ctx.moveTo(p.x,p.y):ctx.lineTo(p.x,p.y));
+  ctx.strokeStyle=lineColor;ctx.lineWidth=2;ctx.stroke();
+  // last dot
+  const last=pts[pts.length-1];
+  ctx.beginPath();ctx.arc(last.x,last.y,4,0,Math.PI*2);
+  ctx.fillStyle=lineColor;ctx.fill();
+}
+
+function setRange(btn,r){
+  bigChartRange=r;
+  document.querySelectorAll('.range-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if(selectedSym) drawBigChart(selectedSym);
+}
+
+// ---- DETAIL PANEL ----
+function openDetail(sym){
+  const s = portfolio[sym];
+  if(!s) return;
+  selectedSym=sym;
+  document.querySelectorAll('.card').forEach(c=>c.classList.remove('selected'));
+  const card=document.getElementById('card-'+sym);
+  if(card) card.classList.add('selected');
+  document.getElementById('d-sym').textContent=sym;
+  document.getElementById('d-name').textContent=s.name;
+  updateDetailPanel(sym);
+  const panel=document.getElementById('detail-panel');
+  panel.classList.add('open');
+  panel.scrollIntoView({behavior:'smooth',block:'nearest'});
+  setTimeout(()=>drawBigChart(sym),50);
+}
+
+function updateDetailPanel(sym){
+  const s=portfolio[sym];
+  if(!s||selectedSym!==sym) return;
+  const chg=s.price-s.open;
+  const pct=((chg/s.open)*100).toFixed(2);
+  const dir=chg>=0?'up':'dn';
+  const arrow=chg>=0?'+':'';
+  document.getElementById('d-price').textContent=fmtPrice(s.price);
+  document.getElementById('d-price').style.color=chg>=0?'var(--green)':'var(--red)';
+  document.getElementById('d-change-row').innerHTML=`
+    <span class="badge ${dir}">${arrow}${fmtPrice(chg)}</span>
+    <span class="pct ${dir}">${arrow}${pct}%</span>
+    <span style="color:var(--muted);font-size:11px">FROM OPEN</span>
+  `;
+  document.getElementById('d-stats').innerHTML=`
+    <div class="detail-stat"><div class="label">OPEN</div><div class="val">${fmtPrice(s.open)}</div></div>
+    <div class="detail-stat"><div class="label">HIGH</div><div class="val">${fmtPrice(s.high)}</div></div>
+    <div class="detail-stat"><div class="label">LOW</div><div class="val">${fmtPrice(s.low)}</div></div>
+    <div class="detail-stat"><div class="label">VOLUME</div><div class="val">${formatVol(s.volume)}</div></div>
+  `;
+}
+
+function closeDetail(){
+  selectedSym=null;
+  document.getElementById('detail-panel').classList.remove('open');
+  document.querySelectorAll('.card').forEach(c=>c.classList.remove('selected'));
+}
+
+// ---- TICKER TAPE ----
+function buildTicker(){
+  const syms=Object.keys(portfolio);
+  const items=[...syms,...syms].map(sym=>{
+    const s=portfolio[sym];if(!s)return'';
+    const chg=s.price-s.open;
+    const pct=((chg/s.open)*100).toFixed(2);
+    const dir=chg>=0?'up':'dn';
+    return `<div class="ticker-item"><span class="ticker-sym">${sym}</span><span class="ticker-price">${fmtPrice(s.price)}</span><span class="ticker-chg ${dir}">${chg>=0?'+':''}${pct}%</span></div>`;
+  }).join('');
+  document.getElementById('ticker-track').innerHTML=items;
+}
+
+// ---- FLASH ----
+function flash(sym){
+  const card=document.getElementById('card-'+sym);
+  if(!card)return;
+  const s=portfolio[sym];
+  const chg=s.price-s.open;
+  card.classList.remove('flash-up','flash-dn');
+  void card.offsetWidth;
+  card.classList.add(chg>=0?'flash-up':'flash-dn');
+}
+
+// ---- LIVE CLOCK ----
+function updateClock(){
+  const now=new Date();
+  document.getElementById('live-time').textContent=now.toLocaleTimeString('en-US',{hour12:false});
+}
+updateClock();setInterval(updateClock,1000);
+
+// ---- UPDATE LOOP ----
+let tickCount=0;
+setInterval(()=>{
+  Object.keys(portfolio).forEach(sym=>{
+    const prev=updatePrice(sym);
+    const s=portfolio[sym];
+    // update card price
+    const priceEl=document.getElementById('price-'+sym);
+    if(priceEl){
+      priceEl.textContent=fmtPrice(s.price);
+      const chg=s.price-s.open;
+      const dir=chg>=0?'up':'dn';
+      const arrow=chg>=0?'+':'';
+      const pct=((chg/s.open)*100).toFixed(2);
+      const changeEl=priceEl.nextElementSibling;
+      if(changeEl){
+        changeEl.innerHTML=`<span class="badge ${dir}">${arrow}${fmtPrice(chg)}</span><span class="pct ${dir}">${arrow}${pct}%</span>`;
+      }
+      const highEl=document.getElementById('high-'+sym);
+      const lowEl=document.getElementById('low-'+sym);
+      if(highEl) highEl.textContent=fmtPrice(s.high);
+      if(lowEl) lowEl.textContent=fmtPrice(s.low);
+      // redraw sparkline
+      drawSparkline('spark-'+sym,s.history1D);
+      flash(sym);
+    }
+    if(selectedSym===sym){
+      updateDetailPanel(sym);
+      drawBigChart(sym);
+    }
+  });
+  // update ticker every 5 ticks
+  tickCount++;
+  if(tickCount%5===0) buildTicker();
+},2000);
+
+// Redraw charts on resize
+window.addEventListener('resize',()=>{
+  Object.keys(portfolio).forEach(sym=>drawSparkline('spark-'+sym,portfolio[sym].history1D));
+  if(selectedSym) drawBigChart(selectedSym);
+});
+</script>
+</body>
+</html>
